@@ -1,0 +1,75 @@
+name: Build Strata loop engine (Windows CUDA)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    steps:
+      - name: Baixar o fork com suporte a loop
+        shell: pwsh
+        run: git clone --depth 1 --branch feat/looped-qwen4exp https://github.com/alesha-pro/Strata.git src
+
+      - name: Instalar CUDA Toolkit 13.2
+        id: cuda
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: '13.2.0'
+          method: local
+
+      - name: Instalar CMake e Ninja mais recentes
+        uses: lukka/get-cmake@latest
+
+      - name: Preparar MSVC (cl.exe)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configurar
+        shell: pwsh
+        run: |
+          cmake --version
+          nvcc --version
+          cmake -S src/engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON '-DCMAKE_CUDA_ARCHITECTURES=86;89'
+
+      - name: Compilar
+        shell: pwsh
+        run: cmake --build build --target strata --parallel 4
+
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          $exe = Get-ChildItem build -Filter strata.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw 'strata.exe nao foi gerado' }
+          Copy-Item $exe.FullName dist/
+          Get-ChildItem build -Filter *.dll -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination dist/
+          foreach ($pat in @('cublas64_*.dll','cublasLt64_*.dll','cudart64_*.dll','nvrtc64_*.dll')) {
+            Get-ChildItem (Join-Path $env:CUDA_PATH 'bin') -Filter $pat -ErrorAction SilentlyContinue | Copy-Item -Destination dist/
+          }
+          Copy-Item src/terminal/data/expert-profile.bin dist/ -ErrorAction SilentlyContinue
+          $readme = @(
+            'Strata loop engine - build Windows CUDA (sm_86/sm_89)',
+            '',
+            'Requisitos no kiosk: driver NVIDIA; GPU Ampere (sm_86) ou Ada (sm_89).',
+            '',
+            'Arquivos necessarios (nao inclusos):',
+            '  - adaptador: ckpt_final.safetensors + ckpt_final.json',
+            '    https://huggingface.co/alesha-pro/Looped-Qwen3.8-Flash-Next',
+            '  - modelo no formato do Strata (kit testado):',
+            '    https://huggingface.co/alesha-pro/Qwen3.8-Flash-Next-abliterated-GSQ-RCO-Strata-GGUF',
+            '',
+            'Exemplo (ajuste os caminhos):',
+            '  strata.exe --pack <pasta-packs> --native <...-00001-of-00002.gguf> --ple-gguf <...-00002-of-00002.gguf> --expert-profile expert-profile.bin --expert-cache auto --prefill auto --max-context 32768 --kv int8 --loop-adapter ckpt_final.safetensors --loop-passes 2 --serve',
+            '',
+            'Documentacao: https://github.com/alesha-pro/Strata/blob/feat/looped-qwen4exp/docs/LOOPED_ADAPTER.md'
+          ) -join "`r`n"
+          Set-Content -Path dist/LEIA-ME.txt -Value $readme -Encoding UTF8
+          Compress-Archive -Path dist\* -DestinationPath strata-loop-win-cuda.zip -Force
+
+      - name: Publicar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: strata-loop-win-cuda
+          path: strata-loop-win-cuda.zip
+          retention-days: 7
