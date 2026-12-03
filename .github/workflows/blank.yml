@@ -30,7 +30,7 @@ jobs:
         run: |
           cmake --version
           nvcc --version
-          cmake -S src/engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON '-DCMAKE_CUDA_ARCHITECTURES=86;89'
+          cmake -S src/engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON '-DCMAKE_CUDA_ARCHITECTURES=120'
 
       - name: Compilar
         shell: pwsh
@@ -49,9 +49,9 @@ jobs:
           }
           Copy-Item src/terminal/data/expert-profile.bin dist/ -ErrorAction SilentlyContinue
           $readme = @(
-            'Strata loop engine - build Windows CUDA (sm_86/sm_89)',
+            'Strata loop engine - build Windows CUDA (sm_120)',
             '',
-            'Requisitos no kiosk: driver NVIDIA; GPU Ampere (sm_86) ou Ada (sm_89).',
+            'Requisitos no kiosk: driver NVIDIA; GPU Blackwell (sm_120) - RTX 50xx.',
             '',
             'Arquivos necessarios (nao inclusos):',
             '  - adaptador: ckpt_final.safetensors + ckpt_final.json',
